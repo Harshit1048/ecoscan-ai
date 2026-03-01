@@ -1,0 +1,1916 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>EcoScan AI — Waste Segregation Scanner</title>
+  <meta name="description" content="AI-powered waste segregation scanner with carbon footprint analysis" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Inter:wght@300;400;500;600;700&display=swap"
+    rel="stylesheet" />
+  <script>const MODEL_URL = "https://teachablemachine.withgoogle.com/models/j9XC2lEE8/";</script>
+  <!-- Auth gate: redirect to login if not signed in -->
+  <script>
+    (function () {
+      if (!sessionStorage.getItem('ecoscan_user')) {
+        window.location.replace('login.html');
+      }
+    })();
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+  <style>
+    *,
+    *::before,
+    *::after {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box
+    }
+
+    :root {
+      --g: #00ff87;
+      --b: #00d4ff;
+      --p: #7c3aed;
+      --r: #ff4757;
+      --o: #ff9f1a;
+      --p: #a855f7;
+      --bg: #050a14;
+      --bg2: #070d1a;
+      --panel: rgba(0, 255, 135, .04);
+      --border: rgba(0, 255, 135, .12);
+      --text: #e8f5f0;
+      --dim: #4a7c6f;
+      --fh: 'Orbitron', sans-serif;
+      --fb: 'Inter', sans-serif;
+      --sg: 0 0 30px rgba(0, 255, 135, .4);
+      --sb: 0 0 30px rgba(0, 212, 255, .4);
+      --sp: 0 0 30px rgba(124, 58, 237, .4);
+      --sr: 0 0 30px rgba(255, 71, 87, .4);
+    }
+
+    html {
+      scroll-behavior: smooth
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--fb);
+      overflow-x: hidden;
+      min-height: 100vh
+    }
+
+    #three-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none
+    }
+
+    /* NAV */
+    nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 1rem 2.5rem;
+      background: rgba(5, 10, 20, .8);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 100
+    }
+
+    .logo {
+      font-family: var(--fh);
+      font-size: 1.1rem;
+      font-weight: 900;
+      letter-spacing: 3px;
+      background: linear-gradient(90deg, var(--g), var(--b));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      position: relative
+    }
+
+    .logo::after {
+      content: '';
+      position: absolute;
+      bottom: -4px;
+      left: 0;
+      right: 0;
+      height: 1px;
+      background: linear-gradient(90deg, var(--g), var(--b));
+      border-radius: 1px
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 2rem;
+      list-style: none
+    }
+
+    .nav-links a {
+      color: var(--dim);
+      text-decoration: none;
+      font-size: .78rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      transition: all .25s;
+      position: relative
+    }
+
+    .nav-links a::after {
+      content: '';
+      position: absolute;
+      bottom: -4px;
+      left: 0;
+      width: 0;
+      height: 1px;
+      background: var(--g);
+      transition: width .3s
+    }
+
+    .nav-links a:hover {
+      color: var(--g)
+    }
+
+    .nav-links a:hover::after {
+      width: 100%
+    }
+
+    .nav-badge {
+      background: linear-gradient(135deg, var(--g), #00a855);
+      color: #000;
+      font-size: .65rem;
+      font-weight: 700;
+      padding: .3rem 1rem;
+      border-radius: 20px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      animation: badgePulse 2s ease-in-out infinite
+    }
+
+    @keyframes badgePulse {
+
+      0%,
+      100% {
+        box-shadow: 0 0 10px rgba(0, 255, 135, .3)
+      }
+
+      50% {
+        box-shadow: 0 0 25px rgba(0, 255, 135, .7)
+      }
+    }
+
+    /* HERO */
+    #hero {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4rem 2rem;
+      gap: 4rem;
+      flex-wrap: wrap;
+      position: relative;
+      z-index: 1
+    }
+
+    .hero-left {
+      max-width: 500px;
+      animation: fadeLeft .8s ease both
+    }
+
+    @keyframes fadeLeft {
+      from {
+        opacity: 0;
+        transform: translateX(-50px)
+      }
+
+      to {
+        opacity: 1;
+        transform: translateX(0)
+      }
+    }
+
+    .hero-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: .5rem;
+      background: rgba(0, 255, 135, .08);
+      border: 1px solid rgba(0, 255, 135, .25);
+      color: var(--g);
+      font-size: .68rem;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      padding: .35rem 1rem;
+      border-radius: 20px;
+      margin-bottom: 1.5rem
+    }
+
+    .hero-tag-dot {
+      width: 6px;
+      height: 6px;
+      background: var(--g);
+      border-radius: 50%;
+      animation: badgePulse 1.5s infinite
+    }
+
+    h1 {
+      font-family: var(--fh);
+      font-size: clamp(2.2rem, 5vw, 3.8rem);
+      font-weight: 900;
+      line-height: 1.05;
+      margin-bottom: 1.2rem;
+      letter-spacing: -1px
+    }
+
+    h1 .line1 {
+      display: block;
+      background: linear-gradient(135deg, #fff 40%, var(--g));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text
+    }
+
+    h1 .line2 {
+      display: block;
+      background: linear-gradient(135deg, var(--g), var(--b));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text
+    }
+
+    h1 .line3 {
+      display: block;
+      color: rgba(255, 255, 255, .3);
+      font-size: 60%
+    }
+
+    .hero-sub {
+      color: var(--dim);
+      font-size: .95rem;
+      line-height: 1.75;
+      margin-bottom: 2rem;
+      max-width: 420px
+    }
+
+    .hero-stats {
+      display: flex;
+      gap: 2.5rem;
+      flex-wrap: wrap
+    }
+
+    .stat {
+      text-align: center
+    }
+
+    .stat-n {
+      font-family: var(--fh);
+      font-size: 1.8rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, var(--g), var(--b));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      line-height: 1
+    }
+
+    .stat-l {
+      font-size: .65rem;
+      color: var(--dim);
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      margin-top: .3rem
+    }
+
+    /* SCANNER */
+    .scanner-wrap {
+      width: min(440px, 90vw);
+      animation: fadeRight .8s ease both
+    }
+
+    @keyframes fadeRight {
+      from {
+        opacity: 0;
+        transform: translateX(50px)
+      }
+
+      to {
+        opacity: 1;
+        transform: translateX(0)
+      }
+    }
+
+    .scanner-outer {
+      position: relative;
+      padding: 2rem;
+      background: linear-gradient(135deg, rgba(0, 255, 135, .06), rgba(0, 212, 255, .04));
+      border: 1px solid rgba(0, 255, 135, .2);
+      border-radius: 24px;
+      box-shadow: 0 0 60px rgba(0, 255, 135, .08), inset 0 0 60px rgba(0, 0, 0, .5)
+    }
+
+    .scanner-frame {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1;
+      border-radius: 16px;
+      overflow: hidden;
+      background: #000;
+      border: 1px solid rgba(0, 255, 135, .15)
+    }
+
+    #webcam-container {
+      width: 100%;
+      height: 100%
+    }
+
+    #webcam-container canvas,
+    #webcam-container video {
+      width: 100% !important;
+      height: 100% !important;
+      object-fit: cover;
+      border-radius: 16px
+    }
+
+    /* HUD */
+    .hud-corner {
+      position: absolute;
+      width: 32px;
+      height: 32px;
+      border-color: var(--g);
+      border-style: solid;
+      border-width: 0;
+      z-index: 5;
+      transition: all .4s
+    }
+
+    .hud-corner.tl {
+      top: 12px;
+      left: 12px;
+      border-top-width: 3px;
+      border-left-width: 3px;
+      border-radius: 6px 0 0 0
+    }
+
+    .hud-corner.tr {
+      top: 12px;
+      right: 12px;
+      border-top-width: 3px;
+      border-right-width: 3px;
+      border-radius: 0 6px 0 0
+    }
+
+    .hud-corner.bl {
+      bottom: 12px;
+      left: 12px;
+      border-bottom-width: 3px;
+      border-left-width: 3px;
+      border-radius: 0 0 0 6px
+    }
+
+    .hud-corner.br {
+      bottom: 12px;
+      right: 12px;
+      border-bottom-width: 3px;
+      border-right-width: 3px;
+      border-radius: 0 0 6px 0
+    }
+
+    .scan-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--g), transparent);
+      box-shadow: 0 0 15px var(--g), 0 0 40px rgba(0, 255, 135, .5);
+      z-index: 4;
+      animation: scanMove 2.5s ease-in-out infinite;
+      opacity: 0
+    }
+
+    @keyframes scanMove {
+      0% {
+        top: 5%;
+        opacity: 0
+      }
+
+      5% {
+        opacity: 1
+      }
+
+      95% {
+        opacity: 1
+      }
+
+      100% {
+        top: 95%;
+        opacity: 0
+      }
+    }
+
+    .scan-grid {
+      position: absolute;
+      inset: 0;
+      opacity: .06;
+      z-index: 3;
+      pointer-events: none;
+      background-image: linear-gradient(rgba(0, 255, 135, .5) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 255, 135, .5) 1px, transparent 1px);
+      background-size: 30px 30px
+    }
+
+    .scanner-idle {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(5, 10, 20, .92);
+      z-index: 6;
+      border-radius: 16px;
+      gap: 1rem;
+      transition: opacity .5s
+    }
+
+    .scanner-idle.hidden {
+      opacity: 0;
+      pointer-events: none
+    }
+
+    .idle-ring {
+      width: 80px;
+      height: 80px;
+      border: 2px solid rgba(0, 255, 135, .3);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      animation: idleSpin 3s linear infinite
+    }
+
+    @keyframes idleSpin {
+      to {
+        transform: rotate(360deg)
+      }
+    }
+
+    .idle-ring::before {
+      content: '';
+      position: absolute;
+      inset: -8px;
+      border: 1px solid rgba(0, 255, 135, .15);
+      border-radius: 50%;
+      animation: idleSpin 5s linear infinite reverse
+    }
+
+    .idle-icon {
+      font-size: 2rem;
+      animation: none
+    }
+
+    .idle-text {
+      font-family: var(--fh);
+      font-size: .7rem;
+      letter-spacing: 3px;
+      color: var(--dim);
+      text-transform: uppercase
+    }
+
+    .idle-sub {
+      font-size: .65rem;
+      color: rgba(74, 124, 111, .6);
+      letter-spacing: 1px
+    }
+
+    /* Demo badge */
+    .demo-badge {
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      background: rgba(255, 107, 53, .15);
+      border: 1px solid rgba(255, 107, 53, .4);
+      color: var(--o);
+      font-size: .6rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      padding: .2rem .7rem;
+      border-radius: 10px;
+      display: none
+    }
+
+    /* Controls */
+    .scanner-controls {
+      display: flex;
+      gap: .8rem;
+      margin-top: 1.2rem;
+      justify-content: center
+    }
+
+    .btn {
+      font-family: var(--fh);
+      font-size: .78rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      padding: .85rem 1.8rem;
+      border: none;
+      border-radius: 50px;
+      cursor: pointer;
+      font-weight: 700;
+      position: relative;
+      overflow: hidden;
+      transition: all .25s
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--g), #00a855);
+      color: #000
+    }
+
+    .btn-primary:hover {
+      transform: scale(1.05);
+      box-shadow: 0 0 40px rgba(0, 255, 135, .6)
+    }
+
+    .btn-primary:active {
+      transform: scale(.97)
+    }
+
+    .btn-demo {
+      background: rgba(255, 107, 53, .1);
+      border: 1px solid rgba(255, 107, 53, .4);
+      color: var(--o)
+    }
+
+    .btn-demo:hover {
+      background: rgba(255, 107, 53, .2);
+      transform: scale(1.03)
+    }
+
+    .btn-stop {
+      background: rgba(255, 71, 87, .1);
+      border: 1px solid rgba(255, 71, 87, .4);
+      color: var(--r);
+      display: none
+    }
+
+    .btn-stop:hover {
+      background: rgba(255, 71, 87, .2)
+    }
+
+    /* Status line */
+    .status-line {
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+      margin-top: .8rem;
+      justify-content: center;
+      font-size: .7rem;
+      color: var(--dim);
+      letter-spacing: 1px
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--dim)
+    }
+
+    .status-dot.active {
+      background: var(--g);
+      box-shadow: 0 0 8px var(--g);
+      animation: badgePulse 1s infinite
+    }
+
+    .status-dot.demo {
+      background: var(--o);
+      box-shadow: 0 0 8px var(--o);
+      animation: badgePulse 1s infinite
+    }
+
+    /* RESULT CARD */
+    #result-card {
+      margin-top: 1.2rem;
+      display: none;
+      animation: resultIn .5s cubic-bezier(.16, 1, .3, 1) both
+    }
+
+    @keyframes resultIn {
+      from {
+        opacity: 0;
+        transform: translateY(20px) scale(.95)
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1)
+      }
+    }
+
+    #result-card.show {
+      display: block
+    }
+
+    .rc-inner {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(24px);
+      border-radius: 18px;
+      padding: 1.3rem 1.5rem;
+      transition: all .4s
+    }
+
+    .rc-inner.bio {
+      border-color: rgba(0, 255, 135, .4);
+      box-shadow: var(--sg)
+    }
+
+    .rc-inner.rec {
+      border-color: rgba(0, 212, 255, .4);
+      box-shadow: var(--sb)
+    }
+
+    .rc-inner.haz {
+      border-color: rgba(255, 71, 87, .4);
+      box-shadow: var(--sr)
+    }
+
+    .rc-inner.clo {
+      border-color: rgba(168, 85, 247, .4);
+      box-shadow: 0 0 30px rgba(168, 85, 247, .35)
+    }
+
+    .rc-inner.nob {
+      border-color: rgba(0, 212, 255, .4);
+      box-shadow: var(--sb)
+    }
+
+    .rc-inner.met {
+      border-color: rgba(255, 159, 26, .4);
+      box-shadow: 0 0 30px rgba(255, 159, 26, .35)
+    }
+
+    .rc-inner.clo {
+      border-color: rgba(168, 85, 247, .4);
+      box-shadow: 0 0 30px rgba(168, 85, 247, .35)
+    }
+
+    .rc-inner.nob {
+      border-color: rgba(0, 212, 255, .4);
+      box-shadow: var(--sb)
+    }
+
+    .rc-inner.met {
+      border-color: rgba(255, 159, 26, .4);
+      box-shadow: 0 0 30px rgba(255, 159, 26, .35)
+    }
+
+    .rc-inner.clo {
+      border-color: rgba(168, 85, 247, .4);
+      box-shadow: 0 0 30px rgba(168, 85, 247, .4)
+    }
+
+    .rc-inner.nob {
+      border-color: rgba(0, 212, 255, .4);
+      box-shadow: var(--sb)
+    }
+
+    .rc-inner.met {
+      border-color: rgba(255, 159, 26, .4);
+      box-shadow: 0 0 30px rgba(255, 159, 26, .4)
+    }
+
+    .rc-top {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: .8rem
+    }
+
+    .rc-icon {
+      font-size: 2.2rem;
+      animation: iconPop .4s cubic-bezier(.16, 1, .3, 1) both
+    }
+
+    @keyframes iconPop {
+      from {
+        transform: scale(0) rotate(-20deg)
+      }
+
+      to {
+        transform: scale(1) rotate(0)
+      }
+    }
+
+    .rc-label {
+      font-size: .6rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--dim)
+    }
+
+    .rc-cat {
+      font-family: var(--fh);
+      font-size: 1rem;
+      font-weight: 700
+    }
+
+    .rc-desc {
+      font-size: .8rem;
+      color: var(--dim);
+      line-height: 1.6;
+      margin-bottom: .9rem
+    }
+
+    .conf-row {
+      display: flex;
+      align-items: center;
+      gap: .8rem
+    }
+
+    .conf-bg {
+      flex: 1;
+      height: 5px;
+      background: rgba(255, 255, 255, .06);
+      border-radius: 3px;
+      overflow: hidden
+    }
+
+    .conf-fill {
+      height: 100%;
+      border-radius: 3px;
+      transition: width .7s cubic-bezier(.16, 1, .3, 1)
+    }
+
+    .conf-pct {
+      font-family: var(--fh);
+      font-size: .75rem;
+      min-width: 36px;
+      text-align: right
+    }
+
+    .rc-tip {
+      margin-top: .7rem;
+      font-size: .7rem;
+      color: var(--dim);
+      padding: .5rem .7rem;
+      background: rgba(255, 255, 255, .03);
+      border-radius: 8px;
+      border-left: 2px solid currentColor
+    }
+
+    /* SECTION */
+    .section {
+      padding: 5rem 2.5rem;
+      max-width: 1200px;
+      margin: 0 auto;
+      position: relative;
+      z-index: 1
+    }
+
+    .sec-head {
+      margin-bottom: 2.5rem
+    }
+
+    .sec-tag {
+      font-size: .65rem;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--g);
+      display: flex;
+      align-items: center;
+      gap: .6rem;
+      margin-bottom: .6rem
+    }
+
+    .sec-tag::before {
+      content: '';
+      width: 30px;
+      height: 1px;
+      background: var(--g)
+    }
+
+    h2 {
+      font-family: var(--fh);
+      font-size: clamp(1.6rem, 3vw, 2.2rem);
+      font-weight: 700;
+      background: linear-gradient(135deg, #fff, rgba(255, 255, 255, .5));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text
+    }
+
+    .sec-sub {
+      color: var(--dim);
+      font-size: .88rem;
+      margin-top: .4rem
+    }
+
+    /* CATEGORIES BG */
+    #categories {
+      background: linear-gradient(180deg, transparent, rgba(0, 255, 135, .03), transparent)
+    }
+
+    .cat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+      gap: 1.5rem
+    }
+
+    .cat-card {
+      background: rgba(255, 255, 255, .02);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 2rem;
+      transition: all .35s;
+      cursor: default;
+      position: relative;
+      overflow: hidden
+    }
+
+    .cat-card::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -100%;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .04), transparent);
+      transition: left .5s
+    }
+
+    .cat-card:hover::after {
+      left: 100%
+    }
+
+    .cat-card.bio:hover {
+      border-color: rgba(0, 255, 135, .4);
+      box-shadow: var(--sg);
+      transform: translateY(-8px)
+    }
+
+    .cat-card.rec:hover {
+      border-color: rgba(0, 212, 255, .4);
+      box-shadow: var(--sb);
+      transform: translateY(-8px)
+    }
+
+    .cat-card.haz:hover {
+      border-color: rgba(255, 71, 87, .4);
+      box-shadow: var(--sr);
+      transform: translateY(-8px)
+    }
+
+    .cat-icon-wrap {
+      width: 54px;
+      height: 54px;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.6rem;
+      margin-bottom: 1.2rem
+    }
+
+    .bio .cat-icon-wrap {
+      background: rgba(0, 255, 135, .1);
+      border: 1px solid rgba(0, 255, 135, .2)
+    }
+
+    .rec .cat-icon-wrap {
+      background: rgba(0, 212, 255, .1);
+      border: 1px solid rgba(0, 212, 255, .2)
+    }
+
+    .haz .cat-icon-wrap {
+      background: rgba(255, 71, 87, .1);
+      border: 1px solid rgba(255, 71, 87, .2)
+    }
+
+    .cat-name {
+      font-family: var(--fh);
+      font-size: .95rem;
+      font-weight: 700;
+      margin-bottom: .5rem
+    }
+
+    .bio .cat-name {
+      color: var(--g)
+    }
+
+    .rec .cat-name {
+      color: var(--b)
+    }
+
+    .haz .cat-name {
+      color: var(--r)
+    }
+
+    .cat-desc {
+      font-size: .8rem;
+      color: var(--dim);
+      line-height: 1.65;
+      margin-bottom: 1.2rem
+    }
+
+    .cat-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: .4rem;
+      font-size: .7rem;
+      font-weight: 600;
+      padding: .28rem .75rem;
+      border-radius: 12px
+    }
+
+    .bio .cat-pill {
+      background: rgba(0, 255, 135, .1);
+      color: var(--g)
+    }
+
+    .rec .cat-pill {
+      background: rgba(0, 212, 255, .1);
+      color: var(--b)
+    }
+
+    .haz .cat-pill {
+      background: rgba(255, 71, 87, .1);
+      color: var(--r)
+    }
+
+    /* DASHBOARD */
+    .dash-metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 1.2rem;
+      margin-bottom: 2rem
+    }
+
+    .metric {
+      background: rgba(255, 255, 255, .02);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 1.5rem;
+      text-align: center;
+      transition: all .3s;
+      position: relative;
+      overflow: hidden
+    }
+
+    .metric::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--g), var(--b));
+      opacity: 0;
+      transition: opacity .3s
+    }
+
+    .metric:hover::before {
+      opacity: 1
+    }
+
+    .metric:hover {
+      transform: translateY(-4px);
+      box-shadow: var(--sg)
+    }
+
+    .metric-icon {
+      font-size: 1.6rem;
+      margin-bottom: .6rem
+    }
+
+    .metric-val {
+      font-family: var(--fh);
+      font-size: 2rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, var(--g), var(--b));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      line-height: 1;
+      margin-bottom: .3rem
+    }
+
+    .metric-lbl {
+      font-size: .65rem;
+      color: var(--dim);
+      text-transform: uppercase;
+      letter-spacing: 2px
+    }
+
+    .charts-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+      margin-bottom: 1.5rem
+    }
+
+    @media(max-width:650px) {
+      .charts-row {
+        grid-template-columns: 1fr
+      }
+    }
+
+    .chart-panel {
+      background: rgba(255, 255, 255, .02);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 1.5rem
+    }
+
+    .chart-title {
+      font-family: var(--fh);
+      font-size: .65rem;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--dim);
+      margin-bottom: 1.2rem;
+      display: flex;
+      align-items: center;
+      gap: .5rem
+    }
+
+    .chart-title::before {
+      content: '';
+      width: 20px;
+      height: 1px;
+      background: var(--g)
+    }
+
+    #donut-canvas {
+      display: block;
+      margin: 0 auto
+    }
+
+    .legend {
+      display: flex;
+      justify-content: center;
+      gap: 1.2rem;
+      margin-top: .8rem;
+      flex-wrap: wrap
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: .4rem;
+      font-size: .72rem;
+      color: var(--dim)
+    }
+
+    .legend-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%
+    }
+
+    .carbon-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 1.3rem
+    }
+
+    .cbar-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: .75rem;
+      margin-bottom: .4rem
+    }
+
+    .cbar-lbl {
+      color: var(--text);
+      font-weight: 500
+    }
+
+    .cbar-v {
+      color: var(--dim)
+    }
+
+    .cbar-bg {
+      height: 7px;
+      background: rgba(255, 255, 255, .05);
+      border-radius: 4px;
+      overflow: hidden
+    }
+
+    .cbar-fill {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 1s cubic-bezier(.16, 1, .3, 1);
+      width: 0
+    }
+
+    .cbar-fill.bio {
+      background: linear-gradient(90deg, var(--g), #00a855)
+    }
+
+    .cbar-fill.rec {
+      background: linear-gradient(90deg, var(--b), #0077cc)
+    }
+
+    .cbar-fill.haz {
+      background: linear-gradient(90deg, var(--r), #cc0000)
+    }
+
+    .history-panel {
+      background: rgba(255, 255, 255, .02);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 1.5rem
+    }
+
+    .history-title {
+      font-family: var(--fh);
+      font-size: .65rem;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--dim);
+      margin-bottom: 1.2rem;
+      display: flex;
+      align-items: center;
+      gap: .5rem
+    }
+
+    .history-title::before {
+      content: '';
+      width: 20px;
+      height: 1px;
+      background: var(--g)
+    }
+
+    #history-list {
+      display: flex;
+      flex-direction: column;
+      gap: .6rem;
+      max-height: 220px;
+      overflow-y: auto
+    }
+
+    #history-list::-webkit-scrollbar {
+      width: 3px
+    }
+
+    #history-list::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 2px
+    }
+
+    .history-item {
+      display: flex;
+      align-items: center;
+      gap: .8rem;
+      padding: .55rem .9rem;
+      background: rgba(255, 255, 255, .02);
+      border-radius: 10px;
+      border-left: 2px solid transparent;
+      animation: slideIn .3s ease both
+    }
+
+    @keyframes slideIn {
+      from {
+        opacity: 0;
+        transform: translateX(-12px)
+      }
+
+      to {
+        opacity: 1;
+        transform: translateX(0)
+      }
+    }
+
+    .history-item.bio {
+      border-left-color: var(--g)
+    }
+
+    .history-item.nob {
+      border-left-color: var(--b)
+    }
+
+    .history-item.haz {
+      border-left-color: var(--r)
+    }
+
+    .history-item.clo {
+      border-left-color: var(--p)
+    }
+
+    .history-item.met {
+      border-left-color: var(--o)
+    }
+
+    .hi-e {
+      font-size: 1rem
+    }
+
+    .hi-n {
+      flex: 1;
+      font-size: .8rem;
+      font-weight: 500
+    }
+
+    .hi-c {
+      font-size: .7rem;
+      color: var(--dim)
+    }
+
+    .hi-t {
+      font-size: .65rem;
+      color: var(--dim)
+    }
+
+    .hist-empty {
+      color: var(--dim);
+      font-size: .8rem;
+      text-align: center;
+      padding: 2rem
+    }
+
+    /* SCROLL REVEAL */
+    .reveal {
+      opacity: 0;
+      transform: translateY(30px);
+      transition: all .7s cubic-bezier(.16, 1, .3, 1)
+    }
+
+    .reveal.visible {
+      opacity: 1;
+      transform: translateY(0)
+    }
+
+    /* FOOTER */
+    footer {
+      background: rgba(0, 0, 0, .6);
+      backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border);
+      padding: 2rem 2.5rem;
+      text-align: center;
+      position: relative;
+      z-index: 1
+    }
+
+    .footer-logo {
+      font-family: var(--fh);
+      font-size: .9rem;
+      font-weight: 700;
+      background: linear-gradient(90deg, var(--g), var(--b));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      letter-spacing: 3px;
+      margin-bottom: .4rem
+    }
+
+    .footer-sub {
+      color: var(--dim);
+      font-size: .72rem
+    }
+
+    /* SPINNER */
+    .spin {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border: 2px solid rgba(0, 0, 0, .2);
+      border-top-color: #000;
+      border-radius: 50%;
+      animation: sp .6s linear infinite;
+      vertical-align: middle;
+      margin-right: .4rem
+    }
+
+    @keyframes sp {
+      to {
+        transform: rotate(360deg)
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <canvas id="three-canvas"></canvas>
+  <div id="app">
+
+    <nav>
+      <div class="logo">⬡ ECOSCAN AI</div>
+      <ul class="nav-links">
+        <li><a href="#hero">Scanner</a></li>
+        <li><a href="#categories">Categories</a></li>
+        <li><a href="#dashboard">Analytics</a></li>
+      </ul>
+      <a href="login.html"
+        style="font-family:var(--fh);font-size:.65rem;font-weight:700;letter-spacing:2px;text-transform:uppercase;padding:.35rem .9rem;border:1px solid rgba(0,255,135,.3);border-radius:20px;color:var(--g);text-decoration:none;transition:all .25s;background:rgba(0,255,135,.06)"
+        onmouseover="this.style.background='rgba(0,255,135,.14)'"
+        onmouseout="this.style.background='rgba(0,255,135,.06)'">🔑 Login</a>
+      <div class="nav-badge">🟢 Live AI</div>
+    </nav>
+
+    <section id="hero">
+      <div class="hero-left">
+        <span class="hero-tag"><span class="hero-tag-dot"></span>Computer Vision · Carbon Analysis</span>
+        <h1>
+          <span class="line1">AI Waste</span>
+          <span class="line2">Segregation</span>
+          <span class="line3">SCANNER v2.0</span>
+        </h1>
+        <p class="hero-sub">Point your camera at any waste item. Our trained AI instantly classifies it and calculates
+          carbon footprint reduction in real-time.</p>
+        <div class="hero-stats">
+          <div class="stat">
+            <div class="stat-n" id="s-scanned">0</div>
+            <div class="stat-l">Items Scanned</div>
+          </div>
+          <div class="stat">
+            <div class="stat-n" id="s-co2">0g</div>
+            <div class="stat-l">CO₂ Saved</div>
+          </div>
+          <div class="stat">
+            <div class="stat-n" id="s-acc">99%</div>
+            <div class="stat-l">Accuracy</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="scanner-wrap">
+        <div class="scanner-outer">
+          <div class="demo-badge" id="demo-badge">⚡ DEMO MODE</div>
+          <div class="scanner-frame" id="scanner-frame">
+            <div id="webcam-container"></div>
+            <div class="hud-corner tl"></div>
+            <div class="hud-corner tr"></div>
+            <div class="hud-corner bl"></div>
+            <div class="hud-corner br"></div>
+            <div class="scan-line" id="scan-line"></div>
+            <div class="scan-grid"></div>
+            <div class="scanner-idle" id="scanner-idle">
+              <div class="idle-ring">
+                <div class="idle-icon">📷</div>
+              </div>
+              <div class="idle-text">Ready to Scan</div>
+              <div class="idle-sub">Click Start Scan or Demo Mode</div>
+            </div>
+          </div>
+          <div class="scanner-controls">
+            <button class="btn btn-primary" id="btn-start" onclick="startScan()">▶ Start Scan</button>
+            <button class="btn btn-demo" id="btn-demo" onclick="startDemo()">⚡ Demo</button>
+            <button class="btn btn-stop" id="btn-stop" onclick="stopAll()">■ Stop</button>
+          </div>
+          <div class="status-line">
+            <div class="status-dot" id="status-dot"></div>
+            <span id="status-text">System Ready</span>
+          </div>
+        </div>
+        <div id="result-card">
+          <div class="rc-inner" id="rc-inner">
+            <div class="rc-top">
+              <div class="rc-icon" id="rc-icon">♻️</div>
+              <div>
+                <div class="rc-label">Detected Category</div>
+                <div class="rc-cat" id="rc-cat">—</div>
+              </div>
+            </div>
+            <div class="rc-desc" id="rc-desc">—</div>
+            <div class="conf-row">
+              <div class="conf-bg">
+                <div class="conf-fill" id="conf-fill"></div>
+              </div>
+              <div class="conf-pct" id="conf-pct">0%</div>
+            </div>
+            <div class="rc-tip" id="rc-tip"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="categories">
+      <div class="section">
+        <div class="sec-head reveal">
+          <div class="sec-tag">Waste Classification</div>
+          <h2>Three Categories</h2>
+          <div class="sec-sub">Understanding your waste and its environmental impact</div>
+        </div>
+        <div class="cat-grid">
+          <div class="cat-card bio reveal">
+            <div class="cat-icon-wrap">🌿</div>
+            <div class="cat-name">Biodegradable</div>
+            <div class="cat-desc">Organic food scraps, garden waste, and paper that naturally decompose. Composting
+              returns nutrients to soil and keeps methane out of landfills.</div>
+            <span class="cat-pill">🌱 Saves ~120g CO₂/kg</span>
+          </div>
+          <div class="cat-card haz reveal">
+            <div class="cat-icon-wrap" style="background:rgba(255,71,87,.1);border-color:rgba(255,71,87,.2)">☠️</div>
+            <div class="cat-name" style="color:var(--r)">Hazardous</div>
+            <div class="cat-desc">Batteries, chemicals, and toxic materials. Must go to certified disposal facilities —
+              never in regular bins to prevent contamination.</div>
+            <span class="cat-pill" style="background:rgba(255,71,87,.1);color:var(--r)">⚠️ Certified Disposal
+              Only</span>
+          </div>
+          <div class="cat-card reveal" style="border-color:rgba(168,85,247,.15)">
+            <div class="cat-icon-wrap" style="background:rgba(168,85,247,.1);border-color:rgba(168,85,247,.2)">👕</div>
+            <div class="cat-name" style="color:var(--p)">Clothes / Textile</div>
+            <div class="cat-desc">Donate usable clothes or drop at textile recycling bins. Fast fashion emits 10% of
+              global CO₂ — textile recycling makes a real difference.</div>
+            <span class="cat-pill" style="background:rgba(168,85,247,.1);color:var(--p)">👚 Saves ~200g CO₂/kg</span>
+          </div>
+          <div class="cat-card reveal" style="border-color:rgba(255,159,26,.15)">
+            <div class="cat-icon-wrap" style="background:rgba(255,159,26,.1);border-color:rgba(255,159,26,.2)">🔩</div>
+            <div class="cat-name" style="color:var(--o)">Metal</div>
+            <div class="cat-desc">Aluminium, steel, copper — infinitely recyclable with huge energy savings. Recycling
+              aluminium uses 95% less energy than smelting raw ore.</div>
+            <span class="cat-pill" style="background:rgba(255,159,26,.1);color:var(--o)">⚡ Saves ~300g CO₂/kg</span>
+          </div>
+          <div class="cat-card rec reveal">
+            <div class="cat-icon-wrap">♻️</div>
+            <div class="cat-name">Non-Biodegradable</div>
+            <div class="cat-desc">Synthetic plastics and materials that won't decompose. Clean items go in dry
+              recycling; contaminated ones require landfill or specialist disposal.</div>
+            <span class="cat-pill">♻️ Reduce &amp; Recycle</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="dashboard">
+      <div class="section">
+        <div class="sec-head reveal">
+          <div class="sec-tag">Real-time Analytics</div>
+          <h2>Sustainability Dashboard</h2>
+          <div class="sec-sub">Live metrics from your current scanning session</div>
+        </div>
+        <div class="dash-metrics reveal">
+          <div class="metric">
+            <div class="metric-icon">📦</div>
+            <div class="metric-val" id="m-total">0</div>
+            <div class="metric-lbl">Total Scans</div>
+          </div>
+          <div class="metric">
+            <div class="metric-icon">🌿</div>
+            <div class="metric-val" id="m-bio"
+              style="background:linear-gradient(135deg,var(--g),#00a855);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text">
+              0</div>
+            <div class="metric-lbl">Biodegradable</div>
+          </div>
+          <div class="metric">
+            <div class="metric-icon">☠️</div>
+            <div class="metric-val" id="m-haz"
+              style="background:linear-gradient(135deg,var(--r),#cc0000);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text">
+              0</div>
+            <div class="metric-lbl">Hazardous</div>
+          </div>
+          <div class="metric">
+            <div class="metric-icon">👕</div>
+            <div class="metric-val" id="m-clo"
+              style="background:linear-gradient(135deg,#a855f7,#7c3aed);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text">
+              0</div>
+            <div class="metric-lbl">Clothes</div>
+          </div>
+          <div class="metric">
+            <div class="metric-icon">🔩</div>
+            <div class="metric-val" id="m-met"
+              style="background:linear-gradient(135deg,#ff9f1a,#cc7700);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text">
+              0</div>
+            <div class="metric-lbl">Metal</div>
+          </div>
+          <div class="metric">
+            <div class="metric-icon">🍃</div>
+            <div class="metric-val" id="m-co2">0</div>
+            <div class="metric-lbl">g CO₂ Saved</div>
+          </div>
+        </div>
+        <div class="charts-row reveal">
+          <div class="chart-panel">
+            <div class="chart-title">Category Distribution</div>
+            <canvas id="donut-canvas" width="180" height="180"></canvas>
+            <div class="legend">
+              <div class="legend-item">
+                <div class="legend-dot" style="background:var(--g)"></div>Biodegradable
+              </div>
+              <div class="legend-item">
+                <div class="legend-dot" style="background:var(--r)"></div>Hazardous
+              </div>
+              <div class="legend-item">
+                <div class="legend-dot" style="background:var(--b)"></div>Non-Bio
+              </div>
+              <div class="legend-item">
+                <div class="legend-dot" style="background:var(--p)"></div>Clothes
+              </div>
+              <div class="legend-item">
+                <div class="legend-dot" style="background:var(--o)"></div>Metal
+              </div>
+            </div>
+          </div>
+          <div class="chart-panel">
+            <div class="chart-title">Carbon Footprint Reduction</div>
+            <div class="carbon-bars">
+              <div>
+                <div class="cbar-meta"><span class="cbar-lbl">🌿 Biodegradable</span><span class="cbar-v"
+                    id="cb-bv">0g</span></div>
+                <div class="cbar-bg">
+                  <div class="cbar-fill bio" id="cb-b"></div>
+                </div>
+              </div>
+              <div>
+                <div class="cbar-meta"><span class="cbar-lbl">♻️ Recyclable</span><span class="cbar-v"
+                    id="cb-rv">0g</span></div>
+                <div class="cbar-bg">
+                  <div class="cbar-fill rec" id="cb-r"></div>
+                </div>
+              </div>
+              <div>
+                <div class="cbar-meta"><span class="cbar-lbl">☠️ Hazardous</span><span class="cbar-v"
+                    id="cb-hv">0g</span></div>
+                <div class="cbar-bg">
+                  <div class="cbar-fill haz" id="cb-h"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="history-panel reveal">
+          <div class="history-title">Scan History</div>
+          <div id="history-list">
+            <div class="hist-empty">No scans yet — start scanning to see history</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <div class="footer-logo">⬡ ECOSCAN AI</div>
+      <div class="footer-sub">AI-Based Waste Segregation & Carbon Footprint Analyser · Powered by Teachable Machine +
+        Three.js</div>
+    </footer>
+  </div>
+  <script>
+    /* ═══════════════ THREE.JS SCENE ═══════════════ */
+    (function () {
+      const canvas = document.getElementById('three-canvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      renderer.setSize(innerWidth, innerHeight);
+      const scene = new THREE.Scene();
+      const cam = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 600);
+      cam.position.set(0, 0, 130);
+
+      // Lights
+      scene.add(new THREE.AmbientLight(0xffffff, 0.2));
+      const l1 = new THREE.DirectionalLight(0x00ff87, 1.5); l1.position.set(60, 80, 40); scene.add(l1);
+      const l2 = new THREE.DirectionalLight(0x00d4ff, 0.8); l2.position.set(-60, -40, 30); scene.add(l2);
+      const l3 = new THREE.PointLight(0x7c3aed, 1.2, 200); l3.position.set(-80, 40, -40); scene.add(l3);
+
+      // Stars
+      const sG = new THREE.BufferGeometry();
+      const sP = new Float32Array(3000 * 3);
+      for (let i = 0; i < sP.length; i++)sP[i] = (Math.random() - .5) * 900;
+      sG.setAttribute('position', new THREE.BufferAttribute(sP, 3));
+      scene.add(new THREE.Points(sG, new THREE.PointsMaterial({ color: 0xaaeeff, size: 0.4, transparent: true, opacity: 0.5 })));
+
+      // Globe
+      const gGeo = new THREE.SphereGeometry(30, 64, 64);
+      const gMat = new THREE.MeshPhongMaterial({ color: 0x04150d, emissive: 0x001a08, specular: 0x00ff87, shininess: 50 });
+      const globe = new THREE.Mesh(gGeo, gMat);
+      globe.position.set(88, -12, -88); scene.add(globe);
+      // Wireframe
+      const wGeo = new THREE.SphereGeometry(30.3, 22, 22);
+      const wMat = new THREE.MeshBasicMaterial({ color: 0x00ff87, wireframe: true, transparent: true, opacity: 0.06 });
+      const gWire = new THREE.Mesh(wGeo, wMat); gWire.position.copy(globe.position); scene.add(gWire);
+      // Atmosphere
+      const aGeo = new THREE.SphereGeometry(33, 32, 32);
+      const aMat = new THREE.MeshBasicMaterial({ color: 0x00ff87, transparent: true, opacity: 0.05, side: THREE.BackSide });
+      const atm = new THREE.Mesh(aGeo, aMat); atm.position.copy(globe.position); scene.add(atm);
+
+      // Torus rings
+      function mkRing(r, c, tx, tz, spd) {
+        const m = new THREE.Mesh(new THREE.TorusGeometry(r, 0.2, 4, 90),
+          new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.2 }));
+        m.rotation.x = tx; m.rotation.z = tz; m.position.copy(globe.position); m.userData.spd = spd;
+        scene.add(m); return m;
+      }
+      const rings = [mkRing(37, 0x00ff87, 0.4, 0, 0.004), mkRing(44, 0x00d4ff, 1.1, 0.3, -0.003), mkRing(53, 0x7c3aed, 0.7, 1, 0.002)];
+
+      // Satellites
+      function mkSat(c) { return new THREE.Mesh(new THREE.SphereGeometry(1, 8, 8), new THREE.MeshBasicMaterial({ color: c })); }
+      const [s1, s2, s3] = [mkSat(0x00ff87), mkSat(0x00d4ff), mkSat(0x7c3aed)];
+      [s1, s2, s3].forEach(s => { scene.add(s); });
+
+      // DNA helix
+      const helixGroup = new THREE.Group(); helixGroup.position.set(-95, 10, -75);
+      for (let i = 0; i < 60; i++) {
+        const t = i / 60;
+        const angle = t * Math.PI * 8;
+        const y = t * 80 - 40;
+        const r1 = new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 8), new THREE.MeshBasicMaterial({ color: 0x00ff87, transparent: true, opacity: 0.6 }));
+        r1.position.set(Math.cos(angle) * 8, y, Math.sin(angle) * 8);
+        const r2 = new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 8), new THREE.MeshBasicMaterial({ color: 0x00d4ff, transparent: true, opacity: 0.6 }));
+        r2.position.set(Math.cos(angle + Math.PI) * 8, y, Math.sin(angle + Math.PI) * 8);
+        if (i % 4 === 0) {
+          const rung = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.15, 0.15, 16, 6),
+            new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.08 })
+          );
+          rung.position.set(0, y, 0); rung.rotation.z = Math.PI / 2;
+          helixGroup.add(rung);
+        }
+        helixGroup.add(r1, r2);
+      }
+      scene.add(helixGroup);
+
+      // Floating particles
+      const pN = 220, pGeo = new THREE.BufferGeometry();
+      const pPos = new Float32Array(pN * 3), pVel = [];
+      for (let i = 0; i < pN; i++) {
+        pPos[i * 3] = (Math.random() - .5) * 280;
+        pPos[i * 3 + 1] = (Math.random() - .5) * 180;
+        pPos[i * 3 + 2] = (Math.random() - .5) * 90;
+        pVel.push({ x: (Math.random() - .5) * .05, y: Math.random() * .045 + .008, z: (Math.random() - .5) * .025 });
+      }
+      pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+      const pCols = [];
+      for (let i = 0; i < pN; i++) {
+        const t = Math.random();
+        if (t < .5) { pCols.push(0, 1, .53); } else if (t < .8) { pCols.push(0, .83, .96); } else { pCols.push(.49, .23, .93); }
+      }
+      pGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(pCols), 3));
+      const pts = new THREE.Points(pGeo, new THREE.PointsMaterial({ size: 1.8, vertexColors: true, transparent: true, opacity: 0.65 }));
+      scene.add(pts);
+
+      let t = 0;
+      (function anim() {
+        requestAnimationFrame(anim); t += 0.01;
+        globe.rotation.y += 0.0015; gWire.rotation.y += 0.0015;
+        rings.forEach(r => r.rotation.z += r.userData.spd);
+        helixGroup.rotation.y += 0.005;
+        const R1 = 37, R2 = 44, R3 = 53;
+        s1.position.set(globe.position.x + Math.cos(t * .8) * R1, globe.position.y + Math.sin(t * .8) * R1 * .35, globe.position.z + Math.sin(t * .8) * 4);
+        s2.position.set(globe.position.x + Math.cos(-t * .55 + 1) * R2 * .85, globe.position.y + Math.cos(-t * .55 + 1) * R2 * .5, globe.position.z + Math.sin(-t * .55 + 1) * R2);
+        s3.position.set(globe.position.x + Math.cos(t * .4 + 2) * R3 * .9, globe.position.y + Math.sin(t * .4 + 2) * R3 * .28, globe.position.z + Math.cos(t * .4 + 2) * R3 * .6);
+        const p = pGeo.attributes.position.array;
+        for (let i = 0; i < pN; i++) { p[i * 3] += pVel[i].x; p[i * 3 + 1] += pVel[i].y; p[i * 3 + 2] += pVel[i].z; if (p[i * 3 + 1] > 95) p[i * 3 + 1] = -85; }
+        pGeo.attributes.position.needsUpdate = true;
+        cam.position.x = Math.sin(t * .06) * 10; cam.position.y = Math.cos(t * .04) * 5; cam.lookAt(0, 0, 0);
+        renderer.render(scene, cam);
+      })();
+      window.addEventListener('resize', () => {
+        cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix();
+        renderer.setSize(innerWidth, innerHeight);
+      });
+    })();
+
+    /* ═══════════════ SCROLL REVEAL ═══════════════ */
+    const ro = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) e.target.classList.add('visible'); }), { threshold: .15 });
+    document.querySelectorAll('.reveal').forEach(el => ro.observe(el));
+
+    /* ═══════════════ STATE ═══════════════ */
+    const ST = { counts: { bio: 0, haz: 0, clo: 0, met: 0, nob: 0 }, co2: { bio: 0, haz: 0, clo: 0, met: 0, nob: 0 }, history: [] };
+    const CO2R = { bio: 120, haz: 80, clo: 200, met: 300, nob: 50 };
+    const CMAP = {
+      'biodegradable': 'bio',
+      'hazardous': 'haz',
+      'clothes': 'clo',
+      'metal': 'met',
+      'non_biodegradable': 'nob'
+    };
+    const CINFO = {
+      bio: {
+        icon: '🌿', label: 'Biodegradable', color: 'var(--g)', cls: 'bio',
+        desc: 'Organic waste. Compost it or use a green bin to return nutrients to soil and cut methane.',
+        tip: '💡 Composting reduces landfill methane by up to 50%'
+      },
+      haz: {
+        icon: '☠️', label: 'Hazardous Waste', color: 'var(--r)', cls: 'haz',
+        desc: 'Dangerous material — do NOT use regular bins. Take to a certified disposal facility immediately.',
+        tip: '⚠️ Improper disposal contaminates groundwater for decades'
+      },
+      clo: {
+        icon: '👕', label: 'Textile / Clothes', color: 'var(--p)', cls: 'clo',
+        desc: 'Donate usable clothes or drop at textile recycling points. Fast fashion emits 10% of global CO₂.',
+        tip: '💡 Recycling 1kg of clothes saves ~3.6kg CO₂ vs landfill'
+      },
+      met: {
+        icon: '🔩', label: 'Metal Waste', color: 'var(--o)', cls: 'met',
+        desc: 'Place clean metals in recycling. Metal is infinitely recyclable with huge energy savings.',
+        tip: '💡 Recycling aluminium uses 95% less energy than smelting raw ore'
+      },
+      nob: {
+        icon: '♻️', label: 'Non-Biodegradable', color: 'var(--b)', cls: 'nob',
+        desc: 'Synthetic material that will not decompose. Place clean items in dry recycling bin if possible.',
+        tip: '💡 Reduce single-use plastics to lower your non-biodegradable waste significantly'
+      }
+    };
+    const DEMO_SEQ = [
+      { cls: 'bio', name: 'Biodegradable', conf: 0.94 },
+      { cls: 'haz', name: 'Hazardous', conf: 0.91 },
+      { cls: 'clo', name: 'Clothes', conf: 0.87 },
+      { cls: 'met', name: 'Metal', conf: 0.95 },
+      { cls: 'nob', name: 'Non-biodegradable', conf: 0.82 },
+      { cls: 'bio', name: 'Biodegradable', conf: 0.89 },
+      { cls: 'met', name: 'Metal', conf: 0.93 },
+      { cls: 'clo', name: 'Clothes', conf: 0.85 }
+    ];
+
+    let model, webcam, isRunning = false, isDemoMode = false, demoInterval = null, lastPred = null, predCooldown = 0, animFrame;
+
+    /* ═══════════════ SCAN CONTROLS ═══════════════ */
+    async function startScan() {
+      const btn = document.getElementById('btn-start');
+      btn.innerHTML = '<span class="spin"></span>Loading…'; btn.disabled = true;
+      try {
+        model = await tmImage.load(MODEL_URL + 'model.json', MODEL_URL + 'metadata.json');
+        webcam = new tmImage.Webcam(400, 400, true);
+        await webcam.setup(); await webcam.play();
+        document.getElementById('webcam-container').innerHTML = '';
+        document.getElementById('webcam-container').appendChild(webcam.canvas);
+        setActiveUI(false); isRunning = true; lastPred = null;
+        setStatus('active', 'Scanning…'); predictLoop();
+      } catch (e) {
+        console.error(e);
+        btn.innerHTML = '▶ Start Scan'; btn.disabled = false;
+        setStatus('', 'Model URL not set — use Demo Mode');
+        document.getElementById('scanner-idle').innerHTML =
+          '<div class="idle-ring" style="border-color:rgba(255,71,87,.3)"><div class="idle-icon">⚠️</div></div>' +
+          '<div class="idle-text" style="color:var(--r)">Set MODEL_URL in code</div>' +
+          '<div class="idle-sub">Or click ⚡ Demo to preview</div>';
+        document.getElementById('scanner-idle').classList.remove('hidden');
+      }
+    }
+
+    function startDemo() {
+      stopAll(); isDemoMode = true;
+      document.getElementById('webcam-container').innerHTML =
+        '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;' +
+        'background:linear-gradient(135deg,#0a1f12,#0d1a2a);flex-direction:column;gap:1rem">' +
+        '<div style="font-size:4rem;animation:iconPop .4s cubic-bezier(.16,1,.3,1) both">��</div>' +
+        '<div style="font-family:Orbitron,sans-serif;font-size:.7rem;letter-spacing:3px;color:var(--g);text-transform:uppercase">Demo Mode Active</div>' +
+        '<div style="font-size:.7rem;color:var(--dim)">Simulating AI predictions…</div></div>';
+      document.getElementById('scanner-idle').classList.add('hidden');
+      document.getElementById('scan-line').style.opacity = '1';
+      document.getElementById('demo-badge').style.display = 'block';
+      document.getElementById('btn-stop').style.display = 'inline-block';
+      document.getElementById('btn-start').style.display = 'none';
+      document.getElementById('btn-demo').style.display = 'none';
+      setStatus('demo', 'Demo Mode — simulating AI');
+      let idx = 0;
+      function runNext() {
+        const d = DEMO_SEQ[idx % DEMO_SEQ.length]; idx++;
+        showResult(d.cls, d.name, d.conf);
+        recordScan(d.cls, d.name, d.conf);
+      }
+      runNext(); demoInterval = setInterval(runNext, 3200);
+    }
+
+    function stopAll() {
+      isRunning = false; isDemoMode = false;
+      if (animFrame) cancelAnimationFrame(animFrame);
+      if (demoInterval) clearInterval(demoInterval);
+      if (webcam) webcam.stop();
+      document.getElementById('webcam-container').innerHTML = '';
+      document.getElementById('scanner-idle').innerHTML =
+        '<div class="idle-ring"><div class="idle-icon">📷</div></div>' +
+        '<div class="idle-text">Ready to Scan</div><div class="idle-sub">Click Start Scan or Demo Mode</div>';
+      document.getElementById('scanner-idle').classList.remove('hidden');
+      document.getElementById('scan-line').style.opacity = '0';
+      document.getElementById('demo-badge').style.display = 'none';
+      document.getElementById('btn-stop').style.display = 'none';
+      document.getElementById('btn-start').style.display = 'inline-block';
+      document.getElementById('btn-start').innerHTML = '▶ Start Scan';
+      document.getElementById('btn-start').disabled = false;
+      document.getElementById('btn-demo').style.display = 'inline-block';
+      document.querySelectorAll('.hud-corner').forEach(c => c.style.borderColor = 'var(--g)');
+      document.getElementById('scan-line').style.background = 'linear-gradient(90deg,transparent,var(--g),transparent)';
+      setStatus('', 'System Ready');
+    }
+
+    function setActiveUI() {
+      document.getElementById('scanner-idle').classList.add('hidden');
+      document.getElementById('scan-line').style.opacity = '1';
+      document.getElementById('btn-stop').style.display = 'inline-block';
+      document.getElementById('btn-start').style.display = 'none';
+      document.getElementById('btn-start').innerHTML = '▶ Start Scan';
+      document.getElementById('btn-start').disabled = false;
+      document.getElementById('btn-demo').style.display = 'none';
+    }
+
+    function setStatus(type, msg) {
+      const dot = document.getElementById('status-dot');
+      const txt = document.getElementById('status-text');
+      dot.className = 'status-dot' + (type ? ' ' + type : '');
+      txt.textContent = msg;
+    }
+
+    async function predictLoop() {
+      if (!isRunning) return;
+      webcam.update(); predCooldown--;
+      if (predCooldown <= 0) {
+        const preds = await model.predict(webcam.canvas);
+        const top = preds.reduce((a, b) => b.probability > a.probability ? b : a);
+        if (top.probability > .50) {
+          const key = CMAP[top.className.toLowerCase()] || 'bio';
+          if (lastPred !== key) { lastPred = key; showResult(key, top.className, top.probability); recordScan(key, top.className, top.probability); }
+          predCooldown = 18;
+        }
+      }
+      animFrame = requestAnimationFrame(predictLoop);
+    }
+
+    /* ═══════════════ RESULT DISPLAY ═══════════════ */
+    function showResult(key, name, conf) {
+      const info = CINFO[key];
+      const card = document.getElementById('result-card');
+      card.className = 'show'; card.style.display = 'block';
+      const inner = document.getElementById('rc-inner');
+      inner.className = 'rc-inner ' + info.cls;
+      document.getElementById('rc-icon').textContent = info.icon;
+      document.getElementById('rc-cat').textContent = info.label;
+      document.getElementById('rc-cat').style.color = info.color;
+      document.getElementById('rc-desc').textContent = info.desc;
+      document.getElementById('rc-tip').textContent = info.tip;
+      document.getElementById('rc-tip').style.borderLeftColor = info.color;
+      const pct = Math.round(conf * 100);
+      document.getElementById('conf-pct').textContent = pct + '%';
+      document.getElementById('conf-pct').style.color = info.color;
+      document.getElementById('conf-fill').style.width = pct + '%';
+      document.getElementById('conf-fill').style.background = info.color;
+      document.querySelectorAll('.hud-corner').forEach(c => c.style.borderColor = info.color);
+      document.getElementById('scan-line').style.background =
+        `linear-gradient(90deg,transparent,${info.color},transparent)`;
+    }
+
+    /* ═══════════════ ANALYTICS ═══════════════ */
+    function recordScan(key, name, conf) {
+      ST.counts[key]++; ST.co2[key] += CO2R[key] || 0;
+      ST.history.unshift({ key, name, conf: Math.round(conf * 100), ts: new Date().toLocaleTimeString(), icon: CINFO[key].icon });
+      if (ST.history.length > 50) ST.history.pop();
+      updateDash(); refreshHistory();
+    }
+
+    function updateDash() {
+      const tot = ST.counts.bio + ST.counts.haz + ST.counts.clo + ST.counts.met + ST.counts.nob;
+      const totalCo2 = ST.co2.bio + ST.co2.haz + ST.co2.clo + ST.co2.met + ST.co2.nob;
+      animNum('s-scanned', tot, ''); animNum('s-co2', totalCo2, 'g');
+      document.getElementById('m-total').textContent = tot;
+      document.getElementById('m-bio').textContent = ST.counts.bio;
+      document.getElementById('m-haz').textContent = ST.counts.haz;
+      document.getElementById('m-clo').textContent = ST.counts.clo;
+      document.getElementById('m-met').textContent = ST.counts.met;
+      document.getElementById('m-co2').textContent = totalCo2;
+      drawDonut(ST.counts.bio, ST.counts.haz, ST.counts.nob, ST.counts.clo, ST.counts.met);
+      const mx = Math.max(ST.co2.bio, ST.co2.haz, ST.co2.clo, ST.co2.met, ST.co2.nob, 1);
+      setBar('cb-b', 'cb-bv', ST.co2.bio, mx); setBar('cb-r', 'cb-rv', ST.co2.nob, mx); setBar('cb-h', 'cb-hv', ST.co2.haz, mx);
+    }
+
+    function animNum(id, target, sfx) {
+      const el = document.getElementById(id);
+      const cur = parseInt(el.textContent) || 0; if (cur === target) { el.textContent = target + sfx; return; }
+      const step = Math.max(1, Math.ceil((target - cur) / 10)); let v = cur;
+      const iv = setInterval(() => { v = Math.min(v + step, target); el.textContent = v + sfx; if (v >= target) clearInterval(iv); }, 25);
+    }
+
+    function setBar(fid, vid, val, max) {
+      document.getElementById(fid).style.width = (val / max * 100) + '%';
+      document.getElementById(vid).textContent = val + 'g';
+    }
+
+    function drawDonut(bio, haz, nob, clo, met) {
+      var cv = document.getElementById('donut-canvas');
+      var ctx = cv.getContext('2d');
+      var cx = cv.width / 2, cy = cv.height / 2, r = 68, ir = 46;
+      var tot = bio + haz + nob + clo + met || 1;
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.arc(cx, cy, ir, 0, Math.PI * 2, true);
+      ctx.fillStyle = 'rgba(255,255,255,0.04)'; ctx.fill();
+      var slices = [{ v: bio, c: '#00ff87' }, { v: haz, c: '#ff4757' }, { v: nob, c: '#00d4ff' }, { v: clo, c: '#a855f7' }, { v: met, c: '#ff9f1a' }];
+      var a = -Math.PI / 2;
+      slices.forEach(function (s) {
+        var sw = (s.v / tot) * Math.PI * 2; if (!sw) return;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, r, a, a + sw); ctx.arc(cx, cy, ir, a + sw, a, true);
+        ctx.closePath(); ctx.fillStyle = s.c; ctx.fill(); a += sw;
+      });
+      ctx.fillStyle = '#e8f5f0'; ctx.font = 'bold 20px Orbitron,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(tot, cx, cy - 7); ctx.font = '10px Inter,sans-serif'; ctx.fillStyle = '#4a7c6f'; ctx.fillText('SCANS', cx, cy + 12);
+    }
+
+    function refreshHistory() {
+      const el = document.getElementById('history-list');
+      if (!ST.history.length) { el.innerHTML = '<div class="hist-empty">No scans yet</div>'; return; }
+      el.innerHTML = ST.history.slice(0, 20).map(h =>
+        `<div class="history-item ${h.key}"><span class="hi-e">${h.icon}</span><span class="hi-n">${h.name}</span><span class="hi-c">${h.conf}%</span><span class="hi-t">${h.ts}</span></div>`
+      ).join('');
+    }
+
+    drawDonut(0, 0, 0, 0, 0);
+  </script>
+</body>
+
+</html>
